@@ -1,4 +1,8 @@
-import java.awt.*;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GridLayout;
 import java.awt.event.ItemEvent;
 import java.util.Stack;
 import javax.swing.*;
@@ -39,10 +43,11 @@ class BudgetState {
         this.spendingPeriods = spendingPeriods.clone();
     }
 
-    public String[] getIncomeValues() { return incomeValues; }
-    public int[] getIncomePeriods() { return incomePeriods; }
-    public String[] getSpendingValues() { return spendingValues; }
-    public int[] getSpendingPeriods() { return spendingPeriods; }
+    public String[] getIncomeValues() { return incomeValues.clone(); }
+    public int[] getIncomePeriods() { return incomePeriods.clone(); }
+    public String[] getSpendingValues() { return spendingValues.clone(); }
+    public int[] getSpendingPeriods() { return spendingPeriods.clone(); }
+
 }
 
 /**
@@ -50,16 +55,18 @@ class BudgetState {
  */
 class BudgetCalculator {
     public static double convertToAnnual(double amount, int periodIndex) {
-        switch (periodIndex) {
-            case 0: // Per Week
-                return amount * 52;
-            case 1: // Per Month
-                return amount * 12;
-            case 2: // Per Year
-                return amount;
-            default:
-                return amount;
-        }
+        return switch (periodIndex) {
+            case 0 -> amount * 52; // Per Week
+            case 1 -> amount * 12; // Per Month
+            default -> amount; // Per Year
+        };
+    }
+    public static double convertFromAnnual(double amount, int periodIndex) {
+        return switch (periodIndex) {
+            case 0 -> amount / 12 / 4.3333333; // Per Week
+            case 1 -> amount / 12; // Per Month
+            default -> amount; // Per Year
+        };
     }
 
     /**
@@ -94,13 +101,18 @@ class BudgetCalculator {
         }
         if (annualTaxableIncome > 75000) {
             double taxable = Math.min(annualTaxableIncome, 125140) - 75000;
-            if (taxable > 0) tax += taxable * 0.48;
+            if (taxable > 0) tax += taxable * 0.45;
         }
+
         if (annualTaxableIncome > 125140) {
             double taxable = annualTaxableIncome - 125140;
             if (taxable > 0) tax += taxable * 0.48;
         }
         return tax;
+    }
+
+    public static double addRestaurantVAT(double amount) {
+        return amount * 1.20;
     }
 }
 
@@ -110,13 +122,15 @@ class BudgetCalculator {
 class BudgetFrame extends JFrame {
     private JTextField[] incomeFields;
     private JComboBox<String>[] incomePeriodCombos;
-
+    private final String[] spendingLabels = {"Food", "Rent", "Restaurant Expenses (+20% VAT)", "Other Expenses"};
     private JTextField[] spendingFields;
     private JComboBox<String>[] spendingPeriodCombos;
 
+    private JLabel grossIncomeLabel;
     private JLabel totalIncomeLabel;
     private JLabel totalSpendingLabel;
     private JLabel surplusDeficitLabel;
+        private JComboBox<String> resultsPeriodCombo;
     private JButton undoButton;
     private JButton calculateButton;
 
@@ -124,7 +138,6 @@ class BudgetFrame extends JFrame {
     private boolean isRestoringState = false;
 
     private final String[] incomeLabels = {"Wages", "Loan (Tax-Free)", "Other Income"};
-    private final String[] spendingLabels = {"Food", "Rent", "Restaurant Expenses (+20% VAT)", "Other Expenses"};
     private final String[] periods = {"Per Week", "Per Month", "Per Year"};
 
     public BudgetFrame() {
@@ -135,6 +148,7 @@ class BudgetFrame extends JFrame {
         setLayout(new BorderLayout(10, 10));
 
         initComponents();
+        saveState();
         updateCalculations();
     }
 
@@ -153,17 +167,17 @@ class BudgetFrame extends JFrame {
         incomeFields = new JTextField[incomeLabels.length];
         incomePeriodCombos = new JComboBox[incomeLabels.length];
 
-        for (int i = 0; i < incomeLabels.length; i++) {
-            incomePanel.add(new JLabel(incomeLabels[i]));
-            incomeFields[i] = new JTextField("0.00", 10);
-            incomePeriodCombos[i] = new JComboBox<>(periods);
-            incomePeriodCombos[i].setSelectedIndex(1);
+        for (int numIncome = 0; numIncome < incomeLabels.length; numIncome++) {
+            incomePanel.add(new JLabel(incomeLabels[numIncome]));
+            incomeFields[numIncome] = new JTextField("0.00", 10);
+            incomePeriodCombos[numIncome] = new JComboBox<>(periods);
+            incomePeriodCombos[numIncome].setSelectedIndex(1);
 
-            incomePanel.add(incomeFields[i]);
-            incomePanel.add(incomePeriodCombos[i]);
+            incomePanel.add(incomeFields[numIncome]);
+            incomePanel.add(incomePeriodCombos[numIncome]);
 
-            incomeFields[i].getDocument().addDocumentListener(new SimpleDocumentListener(this::handleFieldChange));
-            incomePeriodCombos[i].addItemListener(e -> {
+            incomeFields[numIncome].getDocument().addDocumentListener(new SimpleDocumentListener(this::handleFieldChange));
+            incomePeriodCombos[numIncome].addItemListener(e -> {
                 if (e.getStateChange() == ItemEvent.SELECTED) {
                     handleFieldChange();
                 }
@@ -181,17 +195,17 @@ class BudgetFrame extends JFrame {
         spendingFields = new JTextField[spendingLabels.length];
         spendingPeriodCombos = new JComboBox[spendingLabels.length];
 
-        for (int i = 0; i < spendingLabels.length; i++) {
-            spendingPanel.add(new JLabel(spendingLabels[i]));
-            spendingFields[i] = new JTextField("0.00", 10);
-            spendingPeriodCombos[i] = new JComboBox<>(periods);
-            spendingPeriodCombos[i].setSelectedIndex(1);
+        for (int numExpense = 0; numExpense < spendingLabels.length; numExpense++) {
+            spendingPanel.add(new JLabel(spendingLabels[numExpense]));
+            spendingFields[numExpense] = new JTextField("0.00", 10);
+            spendingPeriodCombos[numExpense] = new JComboBox<>(periods);
+            spendingPeriodCombos[numExpense].setSelectedIndex(1);
 
-            spendingPanel.add(spendingFields[i]);
-            spendingPanel.add(spendingPeriodCombos[i]);
+            spendingPanel.add(spendingFields[numExpense]);
+            spendingPanel.add(spendingPeriodCombos[numExpense]);
 
-            spendingFields[i].getDocument().addDocumentListener(new SimpleDocumentListener(this::handleFieldChange));
-            spendingPeriodCombos[i].addItemListener(e -> {
+            spendingFields[numExpense].getDocument().addDocumentListener(new SimpleDocumentListener(this::handleFieldChange));
+            spendingPeriodCombos[numExpense].addItemListener(e -> {
                 if (e.getStateChange() == ItemEvent.SELECTED) {
                     handleFieldChange();
                 }
@@ -200,8 +214,17 @@ class BudgetFrame extends JFrame {
         mainPanel.add(spendingPanel);
         mainPanel.add(Box.createVerticalStrut(15));
 
-        JPanel summaryPanel = new JPanel(new GridLayout(3, 2, 10, 8));
+        JPanel summaryPanel = new JPanel(new GridLayout(5, 2, 10, 8));
         summaryPanel.setBorder(BorderFactory.createTitledBorder("Financial Summary (Annualised)"));
+                summaryPanel.add(new JLabel("Show Results:"));
+        resultsPeriodCombo = new JComboBox<>(periods);
+        resultsPeriodCombo.setSelectedIndex(2);
+        resultsPeriodCombo.addItemListener(e -> updateCalculations());
+        summaryPanel.add(resultsPeriodCombo);
+
+        summaryPanel.add(new JLabel("Gross Income:"));
+        grossIncomeLabel = new JLabel("£0.00");
+        summaryPanel.add(grossIncomeLabel);
 
         summaryPanel.add(new JLabel("Total Income (After Scottish Tax):"));
         totalIncomeLabel = new JLabel("£0.00");
@@ -244,20 +267,20 @@ class BudgetFrame extends JFrame {
 
         String[] incVals = new String[incomeFields.length];
         int[] incPers = new int[incomeFields.length];
-        for (int i = 0; i < incomeFields.length; i++) {
-            incVals[i] = incomeFields[i].getText();
-            incPers[i] = incomePeriodCombos[i].getSelectedIndex();
+        for (int numIncome = 0; numIncome < incomeFields.length; numIncome++) {
+            incVals[numIncome] = incomeFields[numIncome].getText();
+            incPers[numIncome] = incomePeriodCombos[numIncome].getSelectedIndex();
         }
 
         String[] speVals = new String[spendingFields.length];
         int[] spePers = new int[spendingFields.length];
-        for (int i = 0; i < spendingFields.length; i++) {
-            speVals[i] = spendingFields[i].getText();
-            spePers[i] = spendingPeriodCombos[i].getSelectedIndex();
+        for (int numExpense = 0; numExpense < spendingFields.length; numExpense++) {
+            speVals[numExpense] = spendingFields[numExpense].getText();
+            spePers[numExpense] = spendingPeriodCombos[numExpense].getSelectedIndex();
         }
 
         undoStack.push(new BudgetState(incVals, incPers, speVals, spePers));
-        undoButton.setEnabled(true);
+        undoButton.setEnabled(undoStack.size() > 1);
     }
 
     private void handleFieldChange() {
@@ -271,27 +294,28 @@ class BudgetFrame extends JFrame {
      * Performs multi-level undo by popping the stack.
      */
     private void performUndo() {
-        if (undoStack.isEmpty()) return;
+        if (undoStack.size() <2 ) return;
 
-        isRestoringState = true;
-        BudgetState previousState = undoStack.pop();
+                isRestoringState = true;
+        undoStack.pop();
+      BudgetState previousState = undoStack.peek();
 
         String[] incVals = previousState.getIncomeValues();
         int[] incPers = previousState.getIncomePeriods();
-        for (int i = 0; i < incomeFields.length; i++) {
-            incomeFields[i].setText(incVals[i]);
-            incomePeriodCombos[i].setSelectedIndex(incPers[i]);
+        for (int numIncome = 0; numIncome < incomeFields.length; numIncome++) {
+            incomeFields[numIncome].setText(incVals[numIncome]);
+            incomePeriodCombos[numIncome].setSelectedIndex(incPers[numIncome]);
         }
 
         String[] speVals = previousState.getSpendingValues();
         int[] spePers = previousState.getSpendingPeriods();
-        for (int i = 0; i < spendingFields.length; i++) {
-            spendingFields[i].setText(speVals[i]);
-            spendingPeriodCombos[i].setSelectedIndex(spePers[i]);
+        for (int numExpense = 0; numExpense < spendingFields.length; numExpense++) {
+            spendingFields[numExpense].setText(speVals[numExpense]);
+            spendingPeriodCombos[numExpense].setSelectedIndex(spePers[numExpense]);
         }
 
         isRestoringState = false;
-        undoButton.setEnabled(!undoStack.isEmpty());
+        undoButton.setEnabled(undoStack.size() > 1);
         updateCalculations();
     }
 
@@ -303,11 +327,11 @@ class BudgetFrame extends JFrame {
             double totalTaxableIncomeAnnual = 0.0;
             double totalTaxFreeIncomeAnnual = 0.0;
 
-            for (int i = 0; i < incomeFields.length; i++) {
-                double val = parseInput(incomeFields[i].getText());
-                double annualVal = BudgetCalculator.convertToAnnual(val, incomePeriodCombos[i].getSelectedIndex());
+            for (int numIncome = 0; numIncome < incomeFields.length; numIncome++) {
+                double val = parseInput(incomeFields[numIncome].getText());
+                double annualVal = BudgetCalculator.convertToAnnual(val, incomePeriodCombos[numIncome].getSelectedIndex());
 
-                if (i == 1) {
+                if (numIncome == 1) {
                     totalTaxFreeIncomeAnnual += annualVal;
                 } else {
                     totalTaxableIncomeAnnual += annualVal;
@@ -319,21 +343,23 @@ class BudgetFrame extends JFrame {
             double totalNetIncomeAnnual = netTaxableIncomeAnnual + totalTaxFreeIncomeAnnual;
 
             double totalSpendingAnnual = 0.0;
-            for (int i = 0; i < spendingFields.length; i++) {
-                double val = parseInput(spendingFields[i].getText());
-                double annualVal = BudgetCalculator.convertToAnnual(val, spendingPeriodCombos[i].getSelectedIndex());
-
-                if (i == 2) {
-                    annualVal *= 1.20;
+            for (int numExpense = 0; numExpense < spendingFields.length; numExpense ++) {
+                double val = parseInput(spendingFields[numExpense].getText());
+                double annualVal = BudgetCalculator.convertToAnnual(val, spendingPeriodCombos[numExpense].getSelectedIndex());
+                if (numExpense == 2) {
+                    annualVal = BudgetCalculator.addRestaurantVAT(annualVal);
                 }
+
                 totalSpendingAnnual += annualVal;
             }
 
             double surplusDeficit = totalNetIncomeAnnual - totalSpendingAnnual;
+            int resultsPeriod = resultsPeriodCombo.getSelectedIndex();
 
-            totalIncomeLabel.setText(String.format("£%.2f", totalNetIncomeAnnual));
-            totalSpendingLabel.setText(String.format("£%.2f", totalSpendingAnnual));
-            surplusDeficitLabel.setText(String.format("£%.2f", surplusDeficit));
+            grossIncomeLabel.setText(String.format("£%.2f", BudgetCalculator.convertFromAnnual(totalTaxableIncomeAnnual + totalTaxFreeIncomeAnnual, resultsPeriod)));
+            totalIncomeLabel.setText(String.format("£%.2f", BudgetCalculator.convertFromAnnual(totalNetIncomeAnnual, resultsPeriod)));
+            totalSpendingLabel.setText(String.format("£%.2f", BudgetCalculator.convertFromAnnual(totalSpendingAnnual, resultsPeriod)));
+            surplusDeficitLabel.setText(String.format("£%.2f", BudgetCalculator.convertFromAnnual(surplusDeficit, resultsPeriod)));
 
             if (surplusDeficit < 0) {
                 surplusDeficitLabel.setForeground(Color.RED);
@@ -356,7 +382,11 @@ class BudgetFrame extends JFrame {
         if (text == null || text.trim().isEmpty()) {
             return 0.0;
         }
-        return Double.parseDouble(text.trim());
+    double value = Double.parseDouble(text.trim());
+        if (value < 0) {
+            throw new NumberFormatException("Negative amounts are not allowed.");
+        }
+        return value;
     }
 
     private void resetForm() {
