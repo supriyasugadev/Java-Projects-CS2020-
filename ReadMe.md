@@ -47,7 +47,7 @@ Undo & Unit Testing:
 - 
 Single & Multi-Level Undo: Every edit records a BudgetState snapshot onto a Stack<BudgetState>, allowing the user to step backward through single or multiple changes using the Undo button (disabled automatically when no history remains).
 - 
-Unit Test Suite (BudgetUndoTest.java): Verifies single-level undo, multiple consecutive LIFO undos, safe boundary handling when undoing past the start of history, a new change after an undo, and BudgetState array immutability. The tests were written in a JUnit style but run as a standalone Java program, because the JUnit library could not be set up in my VS Code environment. 
+Unit Test Suite (BudgetUndoTest.java): Verifies single-level undo, multiple consecutive LIFO undos, safe boundary handling when undoing past the start of history, a new change after an undo, and BudgetState array immutability.
 
 4. 
 How to Compile and Run in VSCode
