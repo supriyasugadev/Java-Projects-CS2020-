@@ -1,7 +1,12 @@
-/**
- * Standalone tests for the budget undo history. This file has no external
- * JUnit or application-class dependencies, so it can run directly.
- */
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 public class BudgetUndoTest {
 
     private BudgetUndoManager undoManager;
@@ -9,7 +14,7 @@ public class BudgetUndoTest {
     private BudgetState firstChangeState;
     private BudgetState secondChangeState;
 
-    /** Sets up a fresh manager and unique state snapshots before each test. */
+    @BeforeEach
     public void setUpTestEnvironment() {
         undoManager = new BudgetUndoManager();
 
@@ -35,6 +40,7 @@ public class BudgetUndoTest {
         );
     }
 
+    @Test
     public void testSingleLevelUndo() {
         undoManager.recordState(initialState);
         assertFalse(undoManager.canUndo(), "Undo should not be available with only the initial state.");
@@ -50,9 +56,9 @@ public class BudgetUndoTest {
         assertEquals(0, restoredState.getSavedIncomePeriods()[0], "Income period should revert to its initial value.");
         assertEquals("100.00", restoredState.getSavedSpendingAmounts()[0], "Food spending should revert to initial 100.00");
 
-        System.out.println(" -> Verified single-level undo correctly restores distinct initial input values.");
     }
 
+    @Test
     public void testMultipleConsecutiveUndos() {
         undoManager.recordState(initialState);
         undoManager.recordState(firstChangeState);
@@ -69,9 +75,9 @@ public class BudgetUndoTest {
         assertEquals("500.00", secondPop.getSavedIncomeAmounts()[0], "Second undo should restore wages to initial 500.00");
         assertEquals("100.00", secondPop.getSavedSpendingAmounts()[0], "Second undo should restore food to initial 100.00.");
 
-        System.out.println(" -> Verified multiple consecutive undos correctly step backward through distinct states.");
     }
 
+    @Test
     public void testUndoThreeTimesWithOnlyTwoChanges() {
         undoManager.recordState(initialState);
         undoManager.recordState(firstChangeState);
@@ -85,9 +91,9 @@ public class BudgetUndoTest {
         assertNull(undoManager.undoLastChange(), "Third undo should return null when no history remains.");
         assertFalse(undoManager.canUndo(), "canUndo() should return false after stack is exhausted.");
 
-        System.out.println("  -> Verified 3rd undo after 2 changes safely returns null without throwing exceptions.");
     }
 
+    @Test
     public void testStateImmutability() {
         String[] externalIncomeArray = {"999.00", "444.00", "11.00"};
         int[] externalIncomePeriods = {1, 2, 0};
@@ -106,9 +112,9 @@ public class BudgetUndoTest {
             "BudgetState must clone arrays to prevent external mutation.");
         assertEquals(1, snapshot.getSavedSpendingPeriods()[0],
             "BudgetState must clone spending periods to prevent external mutation.");
-        System.out.println("  -> Verified BudgetState immutability against external array modifications.");
     }
 
+    @Test
     public void testNewChangeAfterUndo() {
         undoManager.recordState(initialState);
         undoManager.recordState(firstChangeState);
@@ -121,60 +127,6 @@ public class BudgetUndoTest {
         BudgetState restoredState = undoManager.undoLastChange();
         assertEquals("500.00", restoredState.getSavedIncomeAmounts()[0], "Undo should go back to the initial state, not the undone change.");
 
-        System.out.println("  -> Verified a new change after undo is recorded and can be undone.");
-    }
-
-    /** Run all tests directly without JUnit. */
-    public static void main(String[] args) {
-        System.out.println("=== Running BudgetUndoTest Suite (With Distinct Inputs) ===");
-        BudgetUndoTest testSuite = new BudgetUndoTest();
-
-        testSuite.setUpTestEnvironment();
-        testSuite.testSingleLevelUndo();
-
-        testSuite.setUpTestEnvironment();
-        testSuite.testNewChangeAfterUndo();
-
-        testSuite.setUpTestEnvironment();
-        testSuite.testMultipleConsecutiveUndos();
-
-        testSuite.setUpTestEnvironment();
-        testSuite.testUndoThreeTimesWithOnlyTwoChanges();
-
-        testSuite.setUpTestEnvironment();
-        testSuite.testStateImmutability();
-
-        System.out.println("=== All 5 Undo Unit Tests Passed Successfully! ===");
-    }
-
-    private static void assertTrue(boolean condition, String message) {
-        if (!condition) throw new AssertionError(message);
-    }
-
-    private static void assertFalse(boolean condition, String message) {
-        assertTrue(!condition, message);
-    }
-
-    private static void assertNull(Object value, String message) {
-        assertTrue(value == null, message);
-    }
-
-    private static void assertNotNull(Object value, String message) {
-        assertTrue(value != null, message);
-    }
-
-    private static void assertNotNull(Object value) {
-        assertNotNull(value, "Expected a non-null value.");
-    }
-
-    private static void assertEquals(Object expected, Object actual, String message) {
-        assertTrue(java.util.Objects.equals(expected, actual),
-            message + " Expected: " + expected + ", actual: " + actual);
-    }
-
-    private static void assertEquals(int expected, int actual, String message) {
-        assertTrue(expected == actual,
-            message + " Expected: " + expected + ", actual: " + actual);
     }
 
     /** Immutable snapshot of income and spending data. */
